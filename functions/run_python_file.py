@@ -1,6 +1,28 @@
 import os
 import subprocess
-from sys import stderr, stdout
+
+schema_run_python_file = {
+    "type": "function",
+    "function": {
+        "name": "run_python_file",
+        "description": "Executes a Python script (.py) relative to the working directory with optional command-line arguments, returning its STDOUT and STDERR",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Path to the Python file (.py) to execute, relative to the working directory",
+                },
+                "args": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional command-line arguments to pass to the Python script",
+                },
+            },
+            "required": ["file_path"],
+        },
+    },
+}
 
 
 def run_python_file(
@@ -32,6 +54,7 @@ def run_python_file(
             capture_output=True,
             text=True,
             timeout=30,
+            check=False,
         )
         formatted_lines = []
         if process.returncode != 0:
