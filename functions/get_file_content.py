@@ -17,7 +17,7 @@ def get_file_content(working_directory: str, file_path: str) -> str:
         if not os.path.isfile(target_file):
             return f'Error: File not found or is not a regular file: "{file_path}"'
 
-        with open(target_file) as file:
+        with open(target_file, "r") as file:
             file_content = file.read(MAX_CHARS)
             if file.read(1):
                 file_content += (
