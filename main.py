@@ -1,10 +1,12 @@
 import argparse
+import json
 import os
 
 from dotenv import load_dotenv
 from openai import OpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
+from call_function import available_functions
 from prompts import system_prompt
 
 
@@ -39,9 +41,14 @@ def main() -> None:
         {"role": "user", "content": args.user_prompt},
     ]
     response = generate_content(client, messages)
-
     if not response.usage:
         raise RuntimeError("API request failed or returned invalid response.")
+
+    message = response.choices[0].message
+    if message.tool_calls:
+        for tool_call in message.tool_calls:
+            function_args = json.loads(tool_call.function.arguments or "{}")
+            print(f"Calling function: {tool_call.function.name}({function_args})")
 
     if args.verbose:
         print(f"User prompt: {args.user_prompt}")
@@ -56,6 +63,7 @@ def generate_content(
     return client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
+        tools=available_functions,
         temperature=0,
     )
 
