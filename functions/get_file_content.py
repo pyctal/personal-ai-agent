@@ -26,4 +26,4 @@ def get_file_content(working_directory: str, file_path: str) -> str:
 
         return file_content
     except Exception as e:
-        return f"Error: {e}"
+        return f"Error: reading file content {e}"

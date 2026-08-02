@@ -26,4 +26,4 @@ def get_files_info(working_directory: str, directory: str = ".") -> str:
         return "\n".join(formatted_lines)
 
     except Exception as e:
-        return f"Error: {e}"
+        return f"Error: reading file information {e}"
