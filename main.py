@@ -1,15 +1,13 @@
 import argparse
 import os
+import sys
 
 from dotenv import load_dotenv
 from openai import OpenAI
-from openai.types.chat import (
-    ChatCompletion,
-    ChatCompletionMessageParam,
-    ChatCompletionMessageToolCallUnion,
-)
+from openai.types.chat import ChatCompletion
 
 from call_function import available_functions, call_function
+from config import MAX_ITERATIONS
 from prompts import system_prompt
 
 
@@ -17,24 +15,40 @@ def main() -> None:
     args = parse_cli_args()
     client = create_client(load_api_key())
 
-    messages: list[ChatCompletionMessageParam] = [
+    if args.verbose:
+        print(f"User prompt: {args.user_prompt}")
+
+    messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": args.user_prompt},
     ]
 
-    response = generate_content(client, messages)
-    if not response.usage:
-        raise RuntimeError("API request failed or returned invalid response.")
+    for _ in range(MAX_ITERATIONS):
+        response = generate_content(client, messages)
+        if not response.usage:
+            raise RuntimeError("API request failed or returned invalid response.")
 
-    message = response.choices[0].message
-    if message.tool_calls:
-        handle_tool_calls(message.tool_calls, verbose=args.verbose)
+        if args.verbose:
+            print(f"Prompt tokens: {response.usage.prompt_tokens}")
+            print(f"Response tokens: {response.usage.completion_tokens}")
 
-    if args.verbose:
-        print(f"User prompt: {args.user_prompt}")
-        print(f"Prompt tokens: {response.usage.prompt_tokens}")
-        print(f"Response tokens: {response.usage.completion_tokens}")
-    print(response.choices[0].message.content)
+        message = response.choices[0].message
+        messages.append(message)
+
+        if message.tool_calls:
+            result_messages = handle_tool_calls(
+                message.tool_calls, verbose=args.verbose
+            )
+            messages.extend(result_messages)
+        else:
+            print(f"Final response:\n{message.content}")
+            break
+
+    else:
+        print(
+            "Error: Reached maximum iteration limit without receiving a final response from the model"
+        )
+        sys.exit(1)
 
 
 def parse_cli_args() -> argparse.Namespace:
@@ -54,16 +68,19 @@ def parse_cli_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def handle_tool_calls(
-    tool_calls: list[ChatCompletionMessageToolCallUnion], verbose: bool = False
-) -> None:
+def handle_tool_calls(tool_calls: list, verbose: bool = False) -> list[dict]:
+    result_messages: list[dict] = []
     for tool_call in tool_calls:
-        result_message = call_function(tool_call)
+        result_message = call_function(tool_call, verbose=verbose)
         if not result_message["content"]:
-            raise RuntimeError("tool call failed")
+            raise RuntimeError(f"tool call failed: {tool_call.function.name}")
+
+        result_messages.append(result_message)
 
         if verbose:
             print(f"-> {result_message['content']}")
+
+    return result_messages
 
 
 def load_api_key() -> str:
@@ -81,9 +98,7 @@ def create_client(
     return OpenAI(base_url=base_url, api_key=api_key)
 
 
-def generate_content(
-    client: OpenAI, messages: list[ChatCompletionMessageParam]
-) -> ChatCompletion:
+def generate_content(client: OpenAI, messages: list) -> ChatCompletion:
     return client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
